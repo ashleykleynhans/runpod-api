@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import httpx
 import sys
 import time
 import rpapi
@@ -32,7 +31,6 @@ OS_DISK_SIZE_GB = 10
 PERSISTENT_DISK_SIZE_GB = 80
 CLOUD_TYPE = 'COMMUNITY'
 COUNTRY_CODE = 'CA,FR'
-MIN_DOWNLOAD = 700
 
 RETRY_DELAY_SECONDS = 30
 
@@ -61,8 +59,8 @@ NAMED_PORTS = {
 PORTS = ','.join(NAMED_PORTS.values())
 
 
-def _gpu_is_available() -> bool:
-    """Return True if the requested GPU has capacity to deploy right now.
+def _available_data_center_ids():
+    """Return IDs of data centers matching the configured constraints.
 
     Checks the Runpod catalog for per-datacenter availability of
     GPU_TYPE_ID, scoped to the configured cloud type and minimum allowed
@@ -76,26 +74,28 @@ def _gpu_is_available() -> bool:
             f"[red]GPU availability check failed "
             f"(HTTP {response.status_code}), retrying[/red]"
         )
-        return False
+        return []
 
     countries = [c.strip()
                  for c in COUNTRY_CODE.split(',')] if COUNTRY_CODE else []
+    data_center_ids = []
     for gpu in response.json().get('gpus', []):
         if gpu.get('id') != GPU_TYPE_ID:
             continue
         for dc in gpu.get('dataCenters', []):
             if dc.get('availability') == 'NONE':
                 continue
-            if countries and not any(
-                    c in dc.get('id', '') for c in countries):
+            data_center_id = dc.get('id', '')
+            if countries and not any(c in data_center_id for c in countries):
                 continue
-            return True
-        return False
-    return False
+            data_center_ids.append(data_center_id)
+        break
+    return data_center_ids
 
 
 def create_on_demand_pod():
-    if not _gpu_is_available():
+    data_center_ids = _available_data_center_ids()
+    if not data_center_ids:
         console.print(
             f"[yellow]No {GPU_TYPE_ID} GPU available"
             f"{f' in {COUNTRY_CODE}' if COUNTRY_CODE else ''}, "
@@ -104,17 +104,20 @@ def create_on_demand_pod():
         time.sleep(RETRY_DELAY_SECONDS)
         return create_on_demand_pod()
 
+    pod_config = {
+        'name': NAME,
+        'gpu': {
+            'id': GPU_TYPE_ID,
+            'count': 1,
+            'allowedCudaVersions': ALLOWED_CUDA_VERSIONS,
+        },
+        'cloud': CLOUD_TYPE,
+    }
     if TEMPLATE_ID:
-        resp_json = _create_via_graphql()
+        pod_config['templateId'] = TEMPLATE_ID
     else:
-        pod_config = {
-            'name': NAME,
+        pod_config.update({
             'image': IMAGE_NAME,
-            'gpu': {
-                'id': GPU_TYPE_ID,
-                'count': 1,
-            },
-            'cloud': CLOUD_TYPE,
             'disk': OS_DISK_SIZE_GB,
             'ports': PORTS.split(','),
             'mounts': {
@@ -123,99 +126,27 @@ def create_on_demand_pod():
                     'path': '/workspace',
                 }
             },
-        }
-        response = runpod.create_pod(pod_config)
-        resp_json = response.json()
-        if response.status_code in (200, 201):
-            if 'errors' not in resp_json:
-                return _display_success(resp_json)
-            return _handle_errors(resp_json)
-        elif response.status_code == 400 and 'does not have the resources' in resp_json.get('detail', ''):
-            console.print('[yellow]Machine does not have resources, retrying in 5 seconds[/yellow]')
-            time.sleep(5)
-            return create_on_demand_pod()
-        else:
-            console.print(f'[red]{response.status_code}[/red]')
-            console.print_json(data=resp_json)
-            return
+        })
+    if COUNTRY_CODE:
+        pod_config['dataCenterIds'] = data_center_ids
 
-    if resp_json is None:
-        return
-    if 'pod' in resp_json:
-        _display_success(resp_json['pod'])
-    elif 'errors' in resp_json:
-        _handle_errors(resp_json)
-    elif 'error' in resp_json:
-        _handle_graphql_error(resp_json)
+    response = runpod.create_pod(pod_config)
+    resp_json = response.json()
+    if response.status_code in (200, 201) and 'pod' in resp_json:
+        return _display_success(resp_json['pod'])
 
+    detail = resp_json.get('detail', '')
+    if response.status_code == 400 and (
+        'does not have the resources' in detail
+        or 'no longer any instances available' in detail
+        or 'enough disk space' in detail
+    ):
+        console.print('[yellow]Resources unavailable, retrying in 5 seconds[/yellow]')
+        time.sleep(5)
+        return create_on_demand_pod()
 
-def _create_via_graphql():
-    query = """
-        mutation DeployPod($input: PodFindAndDeployOnDemandInput) {
-            podFindAndDeployOnDemand(input: $input) {
-                id
-                name
-                desiredStatus
-                imageName
-                costPerHr
-                containerDiskInGb
-                ports
-                gpuCount
-                machine {
-                    dataCenterId
-                    gpuDisplayName
-                }
-            }
-        }
-    """
-    variables = {
-        'input': {
-            'templateId': TEMPLATE_ID,
-            'name': NAME,
-            'gpuTypeId': GPU_TYPE_ID,
-            'gpuCount': 1,
-            'cloudType': CLOUD_TYPE,
-            'countryCode': COUNTRY_CODE if COUNTRY_CODE else None,
-            'minDownload': MIN_DOWNLOAD,
-            'allowedCudaVersions': ALLOWED_CUDA_VERSIONS,
-        }
-    }
-    variables['input'] = {k: v for k, v in variables['input'].items() if v is not None}
-
-    response = httpx.post(
-        rpapi.GRAPHQL_URL,
-        json={'query': query, 'variables': variables},
-        headers=runpod._headers,
-        timeout=60.0,
-    )
-    data = response.json()
-
-    gql_errors = data.get('errors', [])
-    pod = (data.get('data') or {}).get('podFindAndDeployOnDemand')
-
-    if gql_errors:
-        return {'errors': [{'message': e.get('message', str(e))} for e in gql_errors]}
-
-    if pod is None:
-        return {'error': 'No pod returned from GraphQL'}
-
-    return {
-        'pod': {
-            'id': pod.get('id'),
-            'name': pod.get('name'),
-            'status': pod.get('desiredStatus'),
-            'image': pod.get('imageName'),
-            'cost': pod.get('costPerHr'),
-            'disk': pod.get('containerDiskInGb'),
-            'ports': pod.get('ports', '').split(',') if pod.get('ports') else [],
-            'gpu': {
-                'id': (pod.get('machine') or {}).get('gpuDisplayName', ''),
-                'count': pod.get('gpuCount', 1),
-            },
-            'cloud': CLOUD_TYPE,
-            'dataCenterId': (pod.get('machine') or {}).get('dataCenterId'),
-        }
-    }
+    console.print(f'[red]{response.status_code}[/red]')
+    console.print_json(data=resp_json)
 
 
 def _display_success(pod):
@@ -240,29 +171,6 @@ def _display_success(pod):
         table.add_row('Cost/hr', f"${pod['cost']}")
     console.print(Panel(table, title='[bold green]Pod Created[/bold green]'))
     sys.exit()
-
-
-def _handle_errors(resp_json):
-    for error in resp_json.get('errors', []):
-        msg = error.get('message', str(error))
-        if 'no longer any instances available' in msg.lower():
-            console.print('[yellow]No resources currently available, sleeping for 5 seconds[/yellow]')
-            time.sleep(5)
-            create_on_demand_pod()
-        elif 'enough disk space' in msg.lower():
-            console.print('[yellow]No instances with enough disk space available, sleeping for 5 seconds[/yellow]')
-            time.sleep(5)
-            create_on_demand_pod()
-        elif 'does not have the resources' in msg.lower():
-            console.print('[yellow]Machine does not have resources, retrying in 5 seconds[/yellow]')
-            time.sleep(5)
-            create_on_demand_pod()
-        else:
-            console.print(f'[red]ERROR: {msg}[/red]')
-
-
-def _handle_graphql_error(resp_json):
-    console.print(f'[red]ERROR: {resp_json.get("error", "Unknown error")}[/red]')
 
 
 if __name__ == '__main__':

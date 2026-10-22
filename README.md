@@ -142,7 +142,7 @@ billing = api.get_billing(
     bucket_size="day",
 ).json()
 
-# Account info (legacy GraphQL fallback)
+# Account info (GraphQL-only: no REST v2 equivalent for referral data)
 account = api.get_myself().json()
 ```
 

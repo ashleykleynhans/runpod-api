@@ -55,6 +55,15 @@ class Client:
             timeout=timeout,
         )
 
+    def _graphql(self, payload, timeout=60.0):
+        """POST to the legacy GraphQL API with Bearer authentication."""
+        return httpx.post(
+            GRAPHQL_URL,
+            headers=self._headers,
+            json=payload,
+            timeout=timeout,
+        )
+
 
 class API(Client):
     """Pods, templates, catalog, and network volumes via REST v2."""
@@ -435,11 +444,7 @@ class API(Client):
                 }
             }
         """
-        return httpx.post(
-            f'{GRAPHQL_URL}?api_key={self.api_key}',
-            json={'query': query},
-            timeout=60.0,
-        )
+        return self._graphql({'query': query})
 
     # -- Affiliate ----------------------------------------------------------
 
@@ -476,11 +481,7 @@ class API(Client):
             },
             "query": query,
         }
-        return httpx.post(
-            f"{GRAPHQL_URL}?api_key={self.api_key}",
-            json=payload,
-            timeout=60.0,
-        )
+        return self._graphql(payload)
 
     def get_user_affiliate_statistics(self, start_date, end_date):
         """Alias for get_affiliate_statistics (matches GraphQL operation name)."""
@@ -512,11 +513,7 @@ class API(Client):
             "variables": {},
             "query": query,
         }
-        return httpx.post(
-            f"{GRAPHQL_URL}?api_key={self.api_key}",
-            json=payload,
-            timeout=60.0,
-        )
+        return self._graphql(payload)
 
     # -- Registry -----------------------------------------------------------
 

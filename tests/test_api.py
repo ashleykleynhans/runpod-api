@@ -382,7 +382,8 @@ class TestAPIGetMyself:
         api.get_myself()
         mock_post.assert_called_once()
         args, kwargs = mock_post.call_args
-        assert "https://api.runpod.io/graphql?api_key=" in args[0]
+        assert args[0] == "https://api.runpod.io/graphql"
+        assert kwargs["headers"]["Authorization"] == "Bearer rpa_fake_api_key_12345"
         assert "query" in kwargs["json"]
         assert "myself" in kwargs["json"]["query"]
 
@@ -395,7 +396,8 @@ class TestAPIAffiliate:
         api.get_affiliate_statistics("2026-08-09T20:13:32.903Z", "2026-09-07T20:13:32.903Z")
         mock_post.assert_called_once()
         args, kwargs = mock_post.call_args
-        assert "https://api.runpod.io/graphql?api_key=" in args[0]
+        assert args[0] == "https://api.runpod.io/graphql"
+        assert kwargs["headers"]["Authorization"] == "Bearer rpa_fake_api_key_12345"
         payload = kwargs["json"]
         assert payload["operationName"] == "userAffiliateStatistics"
         assert payload["variables"]["input"]["startDate"] == "2026-08-09T20:13:32.903Z"
@@ -415,7 +417,8 @@ class TestAPIAffiliate:
         api.get_affiliate_program_earnings()
         mock_post.assert_called_once()
         args, kwargs = mock_post.call_args
-        assert "https://api.runpod.io/graphql?api_key=" in args[0]
+        assert args[0] == "https://api.runpod.io/graphql"
+        assert kwargs["headers"]["Authorization"] == "Bearer rpa_fake_api_key_12345"
         payload = kwargs["json"]
         assert payload["operationName"] == "affiliateProgramEarnings"
         assert payload["variables"] == {}

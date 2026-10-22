@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0] - 2026-10-22
+
+- Switched `create_on_demand_pod*.py` pod creation from the GraphQL `podFindAndDeployOnDemand` mutation to REST v2 `POST /pods`
+- Replaced GraphQL `countryCode` filtering with REST `dataCenterIds` selected from the catalog; dropped `minDownload` (no REST v2 equivalent)
+- GraphQL now uses `Authorization: Bearer` instead of `?api_key=` in the URL
+- Removed the GraphQL pod-creation fallback path
+
 ## [0.1.0] - 2026-07-28
 
 - Renamed `runpod` module to `rpapi` package to avoid conflicts with the official Runpod Python module
