@@ -33,7 +33,7 @@ def get_args():
     parser.add_argument(
         "--days",
         type=int,
-        default=30,
+        default=7,
         help="Number of days to look back when --start-date/--end-date not given",
     )
     parser.add_argument(
