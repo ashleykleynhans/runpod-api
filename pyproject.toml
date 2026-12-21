@@ -15,17 +15,19 @@ dependencies = [
 [tool.setuptools]
 packages = ["rpapi"]
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = [
     "prettytable",
     "colorama",
     "rich",
-]
-test = [
     "pytest>=7",
     "pytest-cov",
     "pytest-mock",
 ]
+
+[tool.uv]
+# Supply chain protection: only allow packages published at least 3 days ago
+exclude-newer = "3 days"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

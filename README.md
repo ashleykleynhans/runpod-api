@@ -52,6 +52,7 @@ runpod-api/
 ├── .github/workflows/
 │   └── tests.yml             # CI pipeline (Python 3.10-3.14)
 ├── pyproject.toml            # Package metadata and tool config
+├── uv.lock                   # Locked dependency versions
 ├── .env.example              # API key configuration template
 └── CHANGELOG.md
 ```
@@ -63,10 +64,10 @@ runpod-api/
 ```bash
 git clone https://github.com/ashleykleynhans/runpod-api.git
 cd runpod-api
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e .
+uv sync
 ```
+
+Dependencies are managed with [uv](https://docs.astral.sh/uv/). `uv` is configured with `exclude-newer = "3 days"` so only packages published at least 3 days ago can be installed, as protection against supply chain attacks.
 
 ### Configure
 
@@ -220,8 +221,8 @@ python3 update_min_workers.py --endpoint_id ep123 --min_workers 1
 ## Testing
 
 ```bash
-pip install -e ".[test]"
-python3 -m pytest
+uv sync
+uv run pytest
 ```
 
 Enforces 100% code coverage on the `rpapi` package.
