@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0] - 2026-12-21
+
+- Migrated dependency management from `requirements.txt` and pip to `uv` with a committed `uv.lock`
+- Added `exclude-newer = "3 days"` to `[tool.uv]` so packages published less than 3 days ago cannot be installed, protecting against supply chain attacks
+- Moved development and test dependencies into `[dependency-groups] dev` in `pyproject.toml`
+- Updated CI workflow to use `astral-sh/setup-uv` with `uv sync --locked` and `uv run pytest`
+- Updated README install and testing instructions for `uv`
+
 ## [0.2.0] - 2026-10-22
 
 - Switched `create_on_demand_pod*.py` pod creation from the GraphQL `podFindAndDeployOnDemand` mutation to REST v2 `POST /pods`
