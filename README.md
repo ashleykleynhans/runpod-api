@@ -50,7 +50,9 @@ runpod-api/
 │   ├── test_endpoints.py
 │   └── test_imports.py
 ├── .github/workflows/
-│   └── tests.yml             # CI pipeline (Python 3.10-3.14)
+│   ├── tests.yml             # CI pipeline (Python 3.10-3.14)
+│   ├── verify-lockfile.yml   # Verifies GitHub Actions lockfile
+│   └── actions.lock          # Locked GitHub Actions dependencies
 ├── pyproject.toml            # Package metadata and tool config
 ├── uv.lock                   # Locked dependency versions
 ├── .env.example              # API key configuration template
